@@ -39,7 +39,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | [`powershell/Show-WifiPassword.ps1`](#show-wifipasswordps1) | 接続中の Wi-Fi の SSID とパスワードを表示 | 管理者権限 |
 | [`powershell/Show-DirectorySize.ps1`](#show-directorysizeps1) | ディレクトリ直下の各項目の容量を色分け表示 | — |
 | [`powershell/Switch-TouchScreen.ps1`](#switch-touchscreenps1) | タッチスクリーンの有効 / 無効を切り替え | 管理者権限 |
-| [`powershell/Show-ScriptList.ps1`](#show-scriptlistps1) | このディレクトリのスクリプト一覧を説明付きで表示（Ctrl+Shift+? に割り当て可） | — |
+| [`powershell/Show-ScriptList.ps1`](#show-scriptlistps1) | このディレクトリのスクリプト一覧を説明付きで表示・検索（Ctrl+Shift+? で fzf から選んで実行 / 挿入） | —（選択には `fzf`） |
 | [`powershell/Copy-FileToClipboard.ps1`](#copy-filetoclipboardps1) | ファイルをエクスプローラーの Ctrl+C と同じ形でクリップボードにコピー | — |
 | [`powershell/Start-TextMask.ps1`](#start-textmaskps1) | 会社名・人名を識別子に置き換えて外部 AI に渡し、回答を元に戻す GUI（TextMask） | PowerShell 7+, 辞書 JSON |
 | [`powershell/Start-InstallmentSimulator.ps1`](#start-installmentsimulatorps1) | クレカ請求明細 CSV を読み、分割払いにしたときの毎月の請求額と手数料を試算する GUI | PowerShell 7+, 明細 CSV |
@@ -209,29 +209,39 @@ Connect-AndroidWirelessDebugging.ps1 -Mode Lan -Ip 192.168.1.23   # IP を指定
 
 ### `Show-ScriptList.ps1`
 
-`powershell/` にある `.ps1` の一覧を説明付きで表示します。ファイル名を忘れたとき用です。
+`powershell/` にある `.ps1` の一覧を説明付きで表示・検索します。ファイル名を忘れたとき用です。
 説明はこの README のファイル一覧表の「概要」欄から取り、表にないスクリプトは `.SYNOPSIS` を使います。
-新しいスクリプトを追加したら、表にも行を足しておくと説明が表示されます。
+新しいスクリプトを追加したら、表にも行を足しておくと説明が表示されます（検索の対象にもなります）。
 
 ```powershell
-Show-ScriptList.ps1
+Show-ScriptList.ps1                     # 全件を表示
+Show-ScriptList.ps1 png                 # 名前か説明に "png" を含むものだけ表示
+Show-ScriptList.ps1 'wi-fi パスワード'   # 空白区切りは AND（大文字小文字は区別しない）
+& (Show-ScriptList.ps1 -Pick)           # fzf で選んで実行
 ```
 
+| パラメーター | 説明 |
+| --- | --- |
+| `-Filter`（位置 0） | 名前か説明に含まれる文字列で絞り込む |
+| `-Pick` | [fzf](https://github.com/junegunn/fzf) で 1 件選び、スクリプト名を出力する（キャンセル時は何も出力しない） |
+| `-KeyHandler` | PSReadLine のキーハンドラー用（下記） |
+| `-Preview` | fzf のプレビュー用。指定したスクリプトの先頭のヘルプコメントを表示する |
+
 プロファイル（`$PROFILE`）に次を書いておくと、どのディレクトリにいても
-`Ctrl+Shift+?` で一覧を表示できます。入力途中のコマンドは消えずに残ります。
+`Ctrl+Shift+?` で fzf の選択画面が開きます。
 
 ```powershell
 Set-PSReadLineKeyHandler -Chord 'Ctrl+?' -BriefDescription ShowScriptList `
-    -Description 'bin\powershell のスクリプト一覧を表示' -ScriptBlock {
-    $line = $null; $cursor = $null
-    [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
-    [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
-    Write-Host ''
-    & 'Show-ScriptList.ps1'   # powershell\ は PATH に登録済みなので名前だけで呼べる
-    [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt($null, $Host.UI.RawUI.CursorPosition.Y)
-    [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursor)
+    -Description 'bin\powershell のスクリプトを検索して実行 / 挿入' -ScriptBlock {
+    & 'Show-ScriptList.ps1' -KeyHandler   # powershell\ は PATH に登録済みなので名前だけで呼べる
 }
 ```
+
+- 文字を打つと名前と説明で絞り込まれ、右側に選択中のスクリプトのヘルプ（`.SYNOPSIS` / `.EXAMPLE` など）が表示されます。
+- `Enter` で選んだスクリプトをそのまま実行します（入力途中のコマンドは置き換わります。実行したコマンドは履歴に残ります）。
+- `Tab` で「スクリプト名＋空白」をカーソル位置に挿入します。引数を足すなど、少し変えて実行したいとき用です。
+- `Esc` で閉じると、入力途中のコマンドはそのまま残ります。
+- fzf がない場合は、入力中の行を検索語にして一覧を表示します（`wifi` と打って `Ctrl+Shift+?`）。
 
 > キーを押しても反応しない場合は、`Alt+?` に続けて `Ctrl+Shift+?` を押すと、
 > PSReadLine がそのキーをどう受け取っているかを確認できます。
