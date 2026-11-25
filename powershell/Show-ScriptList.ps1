@@ -146,7 +146,8 @@ function Invoke-ScriptPicker {
     $out = @($lines | & $FzfPath @fzfArgs)
     if ($out.Count -lt 2 -or -not $out[1]) { return $null }
     [pscustomobject]@{
-        Name = ($out[1] -split '\s+', 2)[0]
+        # 呼び出し元の設定によっては BOM が混ざるので、念のため取り除く
+        Name = ($out[1].TrimStart([char]0xFEFF) -split '\s+', 2)[0]
         Key  = if ($out[0] -eq 'tab') { 'tab' } else { 'enter' }
     }
 }
@@ -170,9 +171,12 @@ function Show-ScriptPreview {
 # fzf とのパイプやプレビューの出力が文字化けしないよう、実行中だけ UTF-8 にする
 $prevConsoleEncoding = [Console]::OutputEncoding
 $prevOutputEncoding  = $OutputEncoding
+# [System.Text.Encoding]::UTF8 は BOM 付きで、$OutputEncoding に使うと外部プログラム（fzf）への
+# 入力の先頭に BOM（U+FEFF）が付き、1 件目の名前に混ざってしまう。必ず BOM なしを使う
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 try {
-    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-    $OutputEncoding           = [System.Text.Encoding]::UTF8
+    [Console]::OutputEncoding = $utf8NoBom
+    $OutputEncoding           = $utf8NoBom
 
     switch ($PSCmdlet.ParameterSetName) {
         'List' {
