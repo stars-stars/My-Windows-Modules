@@ -43,6 +43,9 @@ for ev in [0x0003, 0x0016, 0x0017] {   ; FOREGROUND, MINIMIZESTART, MINIMIZEEND
 }
 OnExit(Cleanup)
 
+; DisplayOff.ahk が暗転・解除したら、1 秒周期を待たずにその場で隠す / 出し直す
+OnMessage(DllCall("RegisterWindowMessage", "str", "DisplayOff.BlankChanged", "uint"), (*) => SetTimer(Nudge, -30))
+
 ; ===== 容量の更新 =====
 Refresh(*) {
     global drives
@@ -143,6 +146,12 @@ Watch() {
     if !IsObject(bar) || !blocks.Length
         return
     tb := WinExist("ahk_class Shell_TrayWnd")
+    ; DisplayOff の暗転は確実な合図なので、待たずにすぐ隠す
+    if tb && CoveredByBlackout(tb) {
+        hideStreak := 2
+        bar.Hide()
+        return
+    }
     ; 一時的な誤判定で消えないよう、非表示は判定が 2 回続いてから（表示側は即時）
     if !tb || ShouldHide(tb) {
         if ++hideStreak >= 2
@@ -205,6 +214,20 @@ SampleBg() {
             ApplyColors()
         }
     }
+}
+
+; DisplayOff.ahk の黒いウィンドウがタスクバーを覆っているか
+; （個別暗転の黒いウィンドウはフォーカスを奪わないので、ShouldHide の全画面判定には掛からない）
+CoveredByBlackout(tb) {
+    try {
+        WinGetPos(&tx, &ty, &tw, &th, tb)
+        for hwnd in WinGetList("DisplayOff Blank ahk_class AutoHotkeyGUI") {
+            WinGetPos(&x, &y, &w, &h, hwnd)
+            if x <= tx && y <= ty && x + w >= tx + tw && y + h >= ty + th
+                return true
+        }
+    }
+    return false
 }
 
 ; タスクバーが隠れている時や、全画面アプリが前面にある時は表示しない

@@ -24,6 +24,12 @@
 
 LINK_PATH := A_Startup "\DisplayOff.lnk"
 
+; 黒いウィンドウのタイトルと、暗転状態が変わったことを知らせるメッセージ。
+; StorageBar.ahk のように自分で最前面に戻り続けるウィンドウは、これを見て暗転中は隠れる
+; （NA で出す個別暗転ではフォーカスが動かないため、相手から見ると全画面アプリと区別できない）
+BLANK_TITLE := "DisplayOff Blank"
+BLANK_MSG := DllCall("RegisterWindowMessage", "Str", "DisplayOff.BlankChanged", "UInt")
+
 ; トレイアイコン: 月マーク付きモニター（ディスプレイのスリープ）
 try TraySetIcon("imageres.dll", 97)
 BuildMenu()
@@ -123,11 +129,12 @@ BlankAll() {
 
     ; 仮想スクリーン全体（全モニター）を覆う黒いウィンドウ
     x := SysGet(76), y := SysGet(77), w := SysGet(78), h := SysGet(79)
-    allGui := Gui("+AlwaysOnTop -Caption +ToolWindow")
+    allGui := Gui("+AlwaysOnTop -Caption +ToolWindow", BLANK_TITLE)
     allGui.BackColor := "000000"
     ; アクティブにして表示し、復帰時に押したキーが裏のアプリに入らないようにする
     allGui.Show("x" x " y" y " w" w " h" h)
     DllCall("ShowCursor", "Int", false)
+    NotifyBlankChanged()
 
     lastIdle := A_TimeIdlePhysical
     SetTimer(CheckInput, 100)
@@ -153,6 +160,7 @@ Restore() {
     DllCall("ShowCursor", "Int", true)
     try allGui.Destroy()
     allGui := ""
+    NotifyBlankChanged()
 
     if allPrevWin && WinExist(allPrevWin)
         try WinActivate(allPrevWin)
@@ -363,10 +371,11 @@ Blank(n) {
         return
     MonitorGet(n, &L, &T, &R, &B)
     ; NA と WS_EX_NOACTIVATE で、他のモニターで使っているウィンドウのフォーカスを奪わない
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000")
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000", BLANK_TITLE)
     g.BackColor := "000000"
     g.Show("NA x" L " y" T " w" (R - L) " h" (B - T))
     blackGuis[n] := g
+    NotifyBlankChanged()
 
     ; 内蔵ディスプレイなら明るさも 0 にする
     if !brightnessMon && n = FindInternalMonitor() && DimBrightness("mon")
@@ -383,6 +392,12 @@ Unblank(n) {
     }
     try blackGuis[n].Destroy()
     blackGuis.Delete(n)
+    NotifyBlankChanged()
+}
+
+; 暗転状態が変わったことを全トップレベルウィンドウに知らせる（HWND_BROADCAST）
+NotifyBlankChanged() {
+    DllCall("PostMessage", "Ptr", 0xFFFF, "UInt", BLANK_MSG, "Ptr", 0, "Ptr", 0)
 }
 
 UnblankAll(*) {
