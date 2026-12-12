@@ -242,19 +242,38 @@ ShouldHide(tb) {
         cls := WinGetClass(fg)
         if cls = "Progman" || cls = "WorkerW"
             return false
-        ; 最大化・最小化したウィンドウは全画面ではない
-        ; (Win11 の最大化は不可視の枠のぶん画面より大きく見えるので、位置とサイズでは区別できない)
-        if WinGetMinMax(fg)
-            return false
         ; 生成直後や DWM で cloaked なウィンドウは、まだ何も描いていないので無視する
         if !DllCall("IsWindowVisible", "ptr", fg)
             return false
         if !DllCall("dwmapi\DwmGetWindowAttribute", "ptr", fg, "uint", 14, "uint*", &cloaked := 0, "uint", 4) && cloaked
             return false
-        WinGetPos(&x, &y, &w, &h, fg)
-        return x <= 0 && y <= 0 && w >= A_ScreenWidth && h >= A_ScreenHeight
+        ; タスクバーのあるモニターを丸ごと覆っていなければ全画面ではない
+        ; (別のモニターで全画面にしているウィンドウも、ここで対象外になる)
+        if !GetMonitorRect(tb, &ml, &mt, &mr, &mb)
+            return false
+        WinGetPos(&x, &y, &w, &h, fg)   ; 最小化中は -32000 付近にあるので覆わない
+        if !(x <= ml && y <= mt && x + w >= mr && y + h >= mb)
+            return false
+        ; Chrome / Edge などは最大化したまま全画面に入る（タイトルバーと枠だけ外す）ので、
+        ; 最大化を一律に除外してはいけない。除外するのはタイトルバー付きの最大化だけ。
+        ; (タスクバーを自動的に隠す設定だと、普通の最大化でも不可視の枠のぶんモニターを覆う)
+        if WinGetMinMax(fg) = 1 && (WinGetStyle(fg) & 0xC00000) = 0xC00000   ; WS_CAPTION
+            return false
+        return true
     }
     return false
+}
+
+; ウィンドウがあるモニターの矩形（スクリーン座標）
+GetMonitorRect(hwnd, &l, &t, &r, &b) {
+    mon := DllCall("MonitorFromWindow", "ptr", hwnd, "uint", 2, "ptr")   ; MONITOR_DEFAULTTONEAREST
+    mi := Buffer(40, 0)
+    NumPut("uint", 40, mi)
+    if !mon || !DllCall("GetMonitorInfo", "ptr", mon, "ptr", mi)
+        return false
+    l := NumGet(mi, 4, "int"), t := NumGet(mi, 8, "int")
+    r := NumGet(mi, 12, "int"), b := NumGet(mi, 16, "int")
+    return true
 }
 
 ; ===== メニュー =====
